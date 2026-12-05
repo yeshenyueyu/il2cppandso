@@ -25,7 +25,7 @@ def parse_fnt(rom):
             isdir=bool(n&0x80); n &= 0x7f
             name=fnt[pos:pos+n].decode("shift_jis","replace"); pos+=n
             if isdir:
-                child=u16(fnt,pos); pos+=2
+                child=u16(fnt,pos) & 0x0fff; pos+=2
                 walk(child, (prefix+"/"+name).strip("/"))
             else:
                 result[fid]=(prefix+"/"+name).strip("/")
