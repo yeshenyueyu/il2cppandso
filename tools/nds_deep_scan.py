@@ -102,3 +102,5 @@ def main():
     (out/"named_candidates.json").write_text(json.dumps(candidates,indent=2),encoding="utf8")
     print("ROM",raw[0:12].decode("ascii","replace"),raw[12:16].decode("ascii","replace"),"files",filecount,"named",len(paths),"NARCs",len(narc_summary),"overlays",len(ov))
 if __name__=="__main__": main()
+
+# Re-run exact IMWE overlay extraction for runtime cheat-address verification.
