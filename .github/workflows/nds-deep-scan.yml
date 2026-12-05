@@ -26,6 +26,8 @@ jobs:
             -o 2.nds \
             "https://api.github.com/repos/yeshenyueyu/il2cppandso/releases/assets/834812049"
           echo "a61a0fefe6cd267e4b193a0992fbbbcfbf414233f8b7c1b7f8d552568a5cca4f  2.nds" | sha256sum -c -
+      - name: Install NDS overlay decompressor
+        run: python -m pip install --disable-pip-version-check ndspy
       - name: Parse real NitroFS names, overlays and candidate scripts
         run: python tools/nds_deep_scan.py 2.nds --out nds_deep_report
       - uses: actions/upload-artifact@v4
