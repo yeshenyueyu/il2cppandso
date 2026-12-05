@@ -1,0 +1,30 @@
+name: 生成初始三只替换版ROM
+on:
+  push:
+    paths:
+      - "tools/patch_starters.py"
+      - ".github/workflows/build-starter-patch.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download exact Release 2.0 ROM
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 "https://github.com/yeshenyueyu/il2cppandso/releases/download/2.0/2.nds" -o 2.nds
+          echo "a61a0fefe6cd267e4b193a0992fbbbcfbf414233f8b7c1b7f8d552568a5cca4f  2.nds" | sha256sum -c -
+      - name: Patch and verify starter event
+        run: python tools/patch_starters.py 2.nds --out output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pokemon-infinite-black2-starter-edition
+          path: output/
+          retention-days: 14
