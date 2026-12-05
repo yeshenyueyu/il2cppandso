@@ -82,6 +82,21 @@ def main():
             decompress_error=None
             try:
                 d=ndspy.codeCompression.decompress(raw_overlay) if raw_overlay else raw_overlay
+            except ValueError as exc:
+                # This ROM's BLZ trailer uses 0x00 header padding where ndspy expects 0xFF.
+                # Normalize only the padding bytes, then decode the original compressed stream.
+                if raw_overlay and "Header padding isn't entirely 0xFF" in str(exc):
+                    patched=bytearray(raw_overlay)
+                    header_len=patched[-5]
+                    if 8 <= header_len <= 0x20:
+                        patched[-header_len:-8]=b"\\xff"*(header_len-8)
+                        d=ndspy.codeCompression.decompress(bytes(patched))
+                    else:
+                        d=raw_overlay
+                        decompress_error=str(exc)
+                else:
+                    d=raw_overlay
+                    decompress_error=str(exc)
             except Exception as exc:
                 d=raw_overlay
                 decompress_error=str(exc)
