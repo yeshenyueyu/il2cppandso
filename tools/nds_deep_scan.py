@@ -78,10 +78,15 @@ def main():
             rec=table[j*32:(j+1)*32]
             overlay_id,ram,ram_size,bss,static_start,static_end,file_id,compressed_word=struct.unpack_from("<8I",rec)
             raw_overlay=fat[file_id] if file_id<len(fat) else b""
-            compressed=bool(compressed_word & 0x01000000)
             compressed_size=compressed_word & 0x00ffffff
-            d=ndspy.codeCompression.decompress(raw_overlay) if raw_overlay and compressed else raw_overlay
-            ov.append({"cpu":label,"overlay_id":overlay_id,"ram_address":hex(ram),"ram_size":ram_size,"bss_size":bss,"static_init_start":hex(static_start),"static_init_end":hex(static_end),"file_id":file_id,"path":paths.get(file_id,f"UNNAMED_{file_id:04d}"),"compressed":compressed,"compressed_word":hex(compressed_word),"compressed_size":compressed_size,"stored_size":len(raw_overlay),"decompressed_size":len(d)})
+            decompress_error=None
+            try:
+                d=ndspy.codeCompression.decompress(raw_overlay) if raw_overlay else raw_overlay
+            except Exception as exc:
+                d=raw_overlay
+                decompress_error=str(exc)
+            compressed=(len(d)!=len(raw_overlay))
+            ov.append({"cpu":label,"overlay_id":overlay_id,"ram_address":hex(ram),"ram_size":ram_size,"bss_size":bss,"static_init_start":hex(static_start),"static_init_end":hex(static_end),"file_id":file_id,"path":paths.get(file_id,f"UNNAMED_{file_id:04d}"),"compressed":compressed,"compressed_word":hex(compressed_word),"compressed_size":compressed_size,"stored_size":len(raw_overlay),"decompressed_size":len(d),"decompress_error":decompress_error})
             if d:
                 (out/f"{label}_overlay_{overlay_id:03d}_file_{file_id:04d}.bin").write_bytes(d)
     (out/"overlays.json").write_text(json.dumps(ov,indent=2),encoding="utf8")
