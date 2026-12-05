@@ -1,0 +1,35 @@
+name: NDS 精确文件名与代码区分析
+on:
+  push:
+    paths:
+      - "tools/nds_deep_scan.py"
+      - ".github/workflows/nds-deep-scan.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download exact Release 2.0 ROM
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            -H "Accept: application/octet-stream" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -o 2.nds \
+            "https://api.github.com/repos/yeshenyueyu/il2cppandso/releases/assets/834812049"
+          echo "a61a0fefe6cd267e4b193a0992fbbbcfbf414233f8b7c1b7f8d552568a5cca4f  2.nds" | sha256sum -c -
+      - name: Parse real NitroFS names, overlays and candidate scripts
+        run: python tools/nds_deep_scan.py 2.nds --out nds_deep_report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nds-deep-scan
+          path: nds_deep_report/
+          retention-days: 14
