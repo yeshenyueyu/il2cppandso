@@ -23,7 +23,7 @@ jobs:
       - name: Download exact ROM
         run: |
           set -euo pipefail
-          curl -L --fail --retry 3 -H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2022-11-28" -o 2.nds "https://api.github.com/repos/yeshenyueyu/il2cppandso/releases/assets/834812049"
+          curl -L --fail --retry 3 "https://github.com/yeshenyueyu/il2cppandso/releases/download/2.0/2.nds" -o 2.nds
           echo "a61a0fefe6cd267e4b193a0992fbbbcfbf414233f8b7c1b7f8d552568a5cca4f  2.nds" | sha256sum -c -
       - name: Parse initial Pokémon script commands
         run: python tools/nds_script_scan.py 2.nds --out starter_script_scan --yaml B2W2.yml
