@@ -89,7 +89,7 @@ def main():
                     patched=bytearray(raw_overlay)
                     header_len=patched[-5]
                     if 8 <= header_len <= 0x20:
-                        patched[-header_len:-8]=b"\\xff"*(header_len-8)
+                        patched[-header_len:-8]=b"\xff"*(header_len-8)
                         d=ndspy.codeCompression.decompress(bytes(patched))
                     else:
                         d=raw_overlay
