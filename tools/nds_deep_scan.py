@@ -101,10 +101,11 @@ def main():
             if key.search(path):
                 fn=out/f"candidate_{i:04d}_{re.sub(r'[^A-Za-z0-9_.-]','_',path)}.narc"
                 fn.write_bytes(d); candidates.append({"file_id":i,"path":path,"artifact":fn.name,"members":len(members)})
-    # Export the personal-data archive so expanded species IDs can be verified against the actual ROM.
-    personal_id=next((i for i,p in paths.items() if p=="a/0/0/2"),None)
-    if personal_id is not None:
-        (out/"personal_data.narc").write_bytes(fat[personal_id])
+    # Export the actual species data archives to verify expanded species IDs against this ROM.
+    for wanted,filename in (("a/0/1/6","species_personal.narc"),("a/0/1/8","species_level_moves.narc"),("a/0/1/9","species_evolutions.narc"),("a/0/2/0","species_baby.narc"),("a/1/2/4","species_egg_moves.narc")):
+        archive_id=next((i for i,p in paths.items() if p==wanted),None)
+        if archive_id is not None:
+            (out/filename).write_bytes(fat[archive_id])
     # Keep small files with likely code/data names, plus all overlay binaries.
     for i,d in enumerate(fat):
         path=paths.get(i,"")
