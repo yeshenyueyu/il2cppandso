@@ -78,7 +78,9 @@ def main():
  defs=yaml.safe_load(Path(a.yaml).read_text(encoding="utf-8-sig"))
  narc=narc_entries(files[target]); summary=[];matches=[]
  for fi,blob in enumerate(narc):
+  if fi not in (854,808,14): continue
   cmds,addrs=parse_script(blob,defs)
+  if fi in (854,808): (out/f"script_{fi}_disasm.json").write_text(json.dumps({"script_file":fi,"size":len(blob),"pointers":addrs,"commands":cmds},indent=2),encoding="utf8")
   summary.append({"script_file":fi,"size":len(blob),"script_pointers":len(addrs),"commands":len(cmds)})
   for c in cmds:
    name=c["name"].lower();args=c["args"]
