@@ -13,13 +13,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Download the exact Release ROM
+      - name: Download exact Release 2.0 ROM
         run: |
           set -euo pipefail
           mkdir -p work
@@ -28,17 +26,14 @@ jobs:
             --output work/2.nds
           echo "ROM_SIZE=$(stat -c%s work/2.nds)" >> "$GITHUB_ENV"
           sha256sum work/2.nds | tee work/sha256.txt
-
-      - name: Install NDS parser
+      - name: Install parser
         run: python -m pip install --disable-pip-version-check ndspy
-
-      - name: Analyze ROM structure
+      - name: Build compact ROM inventory
         run: python tools/analyze_nds.py work/2.nds work/report
-
-      - name: Upload analysis report
+      - name: Upload compact report only
         uses: actions/upload-artifact@v4
         with:
-          name: pokemon-infinite-black2-nds-analysis
+          name: pokemon-infinite-black2-compact-index
           path: work/report/
           if-no-files-found: error
           retention-days: 14
