@@ -56,6 +56,15 @@ def main():
     ap.add_argument("--out",default="nds_deep_report")
     a=ap.parse_args(); raw=Path(a.rom).read_bytes(); out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
     paths,fntoff,fntsize,dircount=parse_fnt(raw)
+    arm9_off,arm9_size=u32(raw,0x20),u32(raw,0x2c)
+    arm9_raw=raw[arm9_off:arm9_off+arm9_size]
+    (out/"arm9_main_raw.bin").write_bytes(arm9_raw)
+    try:
+        arm9_dec=ndspy.codeCompression.decompress(arm9_raw)
+    except Exception:
+        arm9_dec=arm9_raw
+    (out/"arm9_main_decoded.bin").write_bytes(arm9_dec)
+    (out/"arm9_main_info.json").write_text(json.dumps({"rom_offset":hex(arm9_off),"ram_address":hex(u32(raw,0x28)),"stored_size":len(arm9_raw),"decoded_size":len(arm9_dec)},indent=2),encoding="utf8")
     fat_off,fat_size=u32(raw,0x48),u32(raw,0x4c)
     filecount=fat_size//8
     fat=[]
@@ -117,7 +126,7 @@ def main():
                 fn=out/f"candidate_{i:04d}_{re.sub(r'[^A-Za-z0-9_.-]','_',path)}.narc"
                 fn.write_bytes(d); candidates.append({"file_id":i,"path":path,"artifact":fn.name,"members":len(members)})
     # Export the actual species data archives to verify expanded species IDs against this ROM.
-    for wanted,filename in (("a/0/0/2","system_text.narc"),("a/0/0/3","script_text.narc"),("a/0/1/6","species_personal.narc"),("a/0/1/8","species_level_moves.narc"),("a/0/1/9","species_evolutions.narc"),("a/0/2/0","species_baby.narc"),("a/1/2/4","species_egg_moves.narc")):
+    for wanted,filename in (("a/0/0/2","system_text.narc"),("a/0/0/3","script_text.narc"),("a/0/5/6","script_archive.narc"),("a/0/1/6","species_personal.narc"),("a/0/1/8","species_level_moves.narc"),("a/0/1/9","species_evolutions.narc"),("a/0/2/0","species_baby.narc"),("a/1/2/4","species_egg_moves.narc")):
         archive_id=next((i for i,p in paths.items() if p==wanted),None)
         if archive_id is not None:
             (out/filename).write_bytes(fat[archive_id])
