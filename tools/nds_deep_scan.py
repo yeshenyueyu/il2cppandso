@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+import argparse, csv, hashlib, json, struct, zipfile, io, re
+from pathlib import Path
+
+def u16(b,o): return struct.unpack_from("<H",b,o)[0]
+def u32(b,o): return struct.unpack_from("<I",b,o)[0]
+def parse_fnt(rom):
+    off,size=u32(rom,0x40),u32(rom,0x44)
+    fnt=rom[off:off+size]
+    if len(fnt)<8: raise ValueError("invalid FNT")
+    count=u16(fnt,6)
+    dirs=[]
+    for i in range(count):
+        p=i*8
+        dirs.append((u32(fnt,p),u16(fnt,p+4),u16(fnt,p+6)))
+    result={}
+    seen=set()
+    def walk(idx,prefix=""):
+        if idx>=len(dirs) or idx in seen: return
+        seen.add(idx)
+        sub,first,_=dirs[idx]; pos=sub; fid=first
+        while pos<len(fnt):
+            n=fnt[pos]; pos+=1
+            if n==0: break
+            isdir=bool(n&0x80); n &= 0x7f
+            name=fnt[pos:pos+n].decode("shift_jis","replace"); pos+=n
+            if isdir:
+                child=u16(fnt,pos); pos+=2
+                walk(child, (prefix+"/"+name).strip("/"))
+            else:
+                result[fid]=(prefix+"/"+name).strip("/")
+                fid+=1
+    walk(0)
+    return result,off,size,count
+
+def parse_narc(data):
+    if data[:4]!=b"NARC": return []
+    p=16; chunks={}
+    while p+8<=len(data):
+        tag=data[p:p+4]; sz=u32(data,p+4)
+        if sz<8 or p+sz>len(data): break
+        chunks[tag]=data[p+8:p+sz]; p+=sz
+    b=chunks.get(b"BTAF")
+    gm=chunks.get(b"GMIF")
+    if b is None or gm is None: return []
+    n=u16(b,0); out=[]
+    for i in range(n):
+        s,e=struct.unpack_from("<II",b,4+i*8)
+        out.append(gm[s:e])
+    return out
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("rom")
+    ap.add_argument("--out",default="nds_deep_report")
+    a=ap.parse_args(); raw=Path(a.rom).read_bytes(); out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
+    paths,fntoff,fntsize,dircount=parse_fnt(raw)
+    fat_off,fat_size=u32(raw,0x48),u32(raw,0x4c)
+    filecount=fat_size//8
+    fat=[]
+    for i in range(filecount):
+        s,e=struct.unpack_from("<II",raw,fat_off+i*8)
+        fat.append(raw[s:e] if e>=s else b"")
+    rows=[]
+    for i,d in enumerate(fat):
+        rows.append({"id":i,"path":paths.get(i,f"UNNAMED_{i:04d}"),"size":len(d),"sha256":hashlib.sha256(d).hexdigest(),"magic":d[:4].decode("ascii","replace")})
+    with (out/"nitrofs_files.csv").open("w",newline="",encoding="utf-8-sig") as f:
+        w=csv.DictWriter(f,fieldnames=rows[0].keys()); w.writeheader(); w.writerows(rows)
+    (out/"fnt_info.json").write_text(json.dumps({"fnt_offset":fntoff,"fnt_size":fntsize,"directory_count":dircount,"file_count":filecount,"named_count":len(paths),"game_title":raw[0:12].decode("ascii","replace"),"game_code":raw[12:16].decode("ascii","replace"),"sha256":hashlib.sha256(raw).hexdigest()},indent=2),encoding="utf8")
+    # Overlay tables: preserve the exact file IDs and metadata needed for ARM9 code analysis.
+    ov=[]
+    for label,offpos,sizepos in (("arm9",0x50,0x54),("arm7",0x58,0x5c)):
+        off,size=u32(raw,offpos),u32(raw,sizepos)
+        if not off or not size: continue
+        table=raw[off:off+size]
+        for j in range(size//32):
+            rec=table[j*32:(j+1)*32]
+            overlay_id,ram,ram_size,bss,static_start,static_end,file_id,flags=struct.unpack_from("<8I",rec)
+            d=fat[file_id] if file_id<len(fat) else b""
+            ov.append({"cpu":label,"overlay_id":overlay_id,"ram_address":hex(ram),"ram_size":ram_size,"bss_size":bss,"static_init_start":hex(static_start),"static_init_end":hex(static_end),"file_id":file_id,"path":paths.get(file_id,f"UNNAMED_{file_id:04d}"),"compressed":bool(flags&1),"size":len(d)})
+            if d:
+                (out/f"{label}_overlay_{overlay_id:03d}_file_{file_id:04d}.bin").write_bytes(d)
+    (out/"overlays.json").write_text(json.dumps(ov,indent=2),encoding="utf8")
+    # Extract script/event/data NARCs and compact metadata from all archives.
+    key=re.compile(r"(script|event|scenario|starter|personal|pokemon|waza|move|evo|encount|trainer|battle|pl_personal|msg|text)",re.I)
+    narc_summary=[]; candidates=[]
+    for i,d in enumerate(fat):
+        path=paths.get(i,f"UNNAMED_{i:04d}")
+        if d[:4]==b"NARC":
+            members=parse_narc(d)
+            narc_summary.append({"file_id":i,"path":path,"size":len(d),"members":len(members),"member_sizes":[len(x) for x in members[:80]]})
+            if key.search(path):
+                fn=out/f"candidate_{i:04d}_{re.sub(r'[^A-Za-z0-9_.-]','_',path)}.narc"
+                fn.write_bytes(d); candidates.append({"file_id":i,"path":path,"artifact":fn.name,"members":len(members)})
+    # Keep small files with likely code/data names, plus all overlay binaries.
+    for i,d in enumerate(fat):
+        path=paths.get(i,"")
+        if path and key.search(path) and d[:4]!=b"NARC" and len(d)<=2_000_000:
+            fn=out/f"file_{i:04d}_{re.sub(r'[^A-Za-z0-9_.-]','_',path)}"
+            fn.write_bytes(d)
+    (out/"narc_summary.json").write_text(json.dumps(narc_summary,indent=2),encoding="utf8")
+    (out/"named_candidates.json").write_text(json.dumps(candidates,indent=2),encoding="utf8")
+    print("ROM",raw[0:12].decode("ascii","replace"),raw[12:16].decode("ascii","replace"),"files",filecount,"named",len(paths),"NARCs",len(narc_summary),"overlays",len(ov))
+if __name__=="__main__": main()
