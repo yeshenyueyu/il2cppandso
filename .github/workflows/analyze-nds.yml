@@ -2,6 +2,10 @@ name: 分析宝可梦无限黑2 ROM
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/analyze-nds.yml'
+      - 'tools/analyze_nds.py'
 
 permissions:
   contents: read
